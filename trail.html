@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WiFilo Trail-Test</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#11143a;--card:#1b1f4d;--line:#34388a;--line3:#4a4fa8;--txt:#f4f5ff;--soft:#dfe2ff;--sub:#a8aedb;--pink:#ff8fab;--blue:#6fd0ff;--red:#ff8a8a;--grad:linear-gradient(135deg,#ff8fab,#6fd0ff)}
+*{box-sizing:border-box}
+body{margin:0;background:#080a22;color:var(--txt);font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.45}
+main{max-width:720px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:16px;margin:24px 0 8px;color:var(--sub)}
+p{color:var(--soft);margin:6px 0}.sub{color:var(--sub);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+button,.btn{height:44px;border:0;border-radius:14px;background:var(--grad);color:#11143a;font-weight:700;font-size:15px;padding:0 18px;cursor:pointer;font-family:inherit}
+button.ghost{background:transparent;border:1px solid var(--line3);color:var(--soft);font-weight:500}
+button:disabled{opacity:.45;cursor:default}
+a{color:var(--blue)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.k{background:#141847;border-radius:12px;padding:10px 12px;flex:1;min-width:110px}
+.k b{display:block;font-size:20px}
+.k small{color:var(--sub)}
+label.set{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--soft);margin:8px 0}
+input[type=range]{flex:1}
+input[type=text]{flex:1;background:#141847;border:1px solid var(--line3);border-radius:10px;color:var(--txt);padding:8px 10px;font-family:inherit;font-size:14px}
+svg{width:100%;height:auto;display:block;background:#0c0f30;border-radius:14px}
+.cand{border:1px solid var(--line3);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.cand .row{margin-top:8px}
+.tag{display:inline-block;padding:2px 10px;border:1px solid var(--line3);border-radius:12px;font-size:13px;color:#c9cdf2}
+.ok{color:#8affc1}.warn{color:#ffd36e}
+#log{max-height:140px;overflow:auto;font-size:12px;color:var(--sub);background:#0c0f30;border-radius:10px;padding:8px}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">← Labor</a></p>
+<h1>Trail-Test (Zonen erkunden)</h1>
+<p class="sub">Testseite für die Idee: Du läufst mit GPS durch die Stadt, der Weg bleibt <b>nur auf diesem Gerät</b>. Bleibst du lang genug an einem Fleck, wird daraus ein Zonen-Vorschlag, den du danach <b>per E-Mail</b> losschickst — nicht der ganze Trail, nur der Treffpunkt.</p>
+
+<div class="card">
+  <div class="row">
+    <button id="go">Trail starten</button>
+    <button id="reset" class="ghost">Alles löschen</button>
+  </div>
+  <p id="status" class="sub" style="margin-top:10px">Noch nicht gestartet.</p>
+  <div class="row" style="margin-top:10px">
+    <div class="k"><b id="nPts">0</b><small>Punkte</small></div>
+    <div class="k"><b id="nCand">0</b><small>Treffpunkte</small></div>
+    <div class="k"><b id="acc">–</b><small>Genauigkeit</small></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Einstellungen</h2>
+  <label class="set">Breite des Trails <span id="wOut">50 m</span>
+    <input type="range" id="w" min="20" max="100" step="5" value="50">
+  </label>
+  <label class="set">Mindest-Verweildauer <span id="dOut">15 Min</span>
+    <input type="range" id="d" min="5" max="30" step="1" value="15">
+  </label>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Dein Trail (nur lokal)</h2>
+  <svg id="map" viewBox="0 0 300 300"></svg>
+  <p class="sub" style="margin-top:8px">Die rosa Linie ist dein Weg, das blasse Band die eingestellte Breite. Türkise Punkte sind erkannte Treffpunkte.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Treffpunkte / Zonen-Vorschläge</h2>
+  <div id="cands"><p class="sub">Noch keiner erkannt.</p></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0" id="logTitle">Protokoll</h2>
+  <div id="log"></div>
+</div>
+
+<p class="sub">Nichts wird automatisch gesendet. Erst wenn du bei einem Treffpunkt auf „Vorschlag per E-Mail“ tippst, öffnet sich ein E-Mail-Entwurf mit nur diesem einen Ort (Koordinate, Dauer, dein Notiz-Text) — wie beim Support (Q19). Der restliche Trail verlässt das Handy nie.</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const statusEl = $('#status'), logEl = $('#log'), candsEl = $('#cands');
+const nPts = $('#nPts'), nCand = $('#nCand'), accEl = $('#acc');
+const wInp = $('#w'), dInp = $('#d'), wOut = $('#wOut'), dOut = $('#dOut');
+
+let watchId = null, points = [], candidates = [], clusterStart = null;
+
+function log(t) { const d = document.createElement('div'); d.textContent = new Date().toLocaleTimeString() + ' · ' + t; logEl.prepend(d); }
+function m2deg(m, lat) { return { dLat: m / 111320, dLon: m / (111320 * Math.cos(lat * Math.PI / 180)) }; }
+function dist(a, b) { // Meter, grob (Äquirechteck)
+  const dLat = (a.lat - b.lat) * 111320, dLon = (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180);
+  return Math.hypot(dLat, dLon);
+}
+
+wInp.oninput = () => wOut.textContent = wInp.value + ' m';
+dInp.oninput = () => dOut.textContent = dInp.value + ' Min';
+
+function onPos(p) {
+  const pt = { t: Date.now(), lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+  points.push(pt);
+  accEl.textContent = Math.round(pt.acc) + ' m';
+  nPts.textContent = points.length;
+  checkCluster();
+  draw();
+}
+function onErr(e) {
+  statusEl.innerHTML = '<span class="warn">Kein GPS: ' + esc(e.message || e.code) + '</span>';
+  log('Fehler: ' + (e.message || e.code));
+}
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// Verweil-Erkennung: Mittelpunkt der letzten Punkte, solange alle im Radius (halbe Trail-Breite) liegen
+function checkCluster() {
+  const radius = Number(wInp.value) / 2, minMs = Number(dInp.value) * 60000;
+  const now = points[points.length - 1];
+  // Finde längste Folge am Ende, die im Radius um "now" liegt
+  let i = points.length - 1;
+  while (i > 0 && dist(points[i - 1], now) <= radius) i--;
+  const cluster = points.slice(i);
+  const span = cluster[cluster.length - 1].t - cluster[0].t;
+  if (span >= minMs) {
+    const lat = cluster.reduce((s, p) => s + p.lat, 0) / cluster.length;
+    const lon = cluster.reduce((s, p) => s + p.lon, 0) / cluster.length;
+    const last = candidates[candidates.length - 1];
+    if (last && last.open && dist(last, { lat, lon }) <= radius) {
+      // gleicher Treffpunkt, nur aktualisieren
+      last.lat = lat; last.lon = lon; last.bis = cluster[cluster.length - 1].t; last.dauerMin = Math.round(span / 60000);
+    } else {
+      candidates.push({ lat, lon, von: cluster[0].t, bis: cluster[cluster.length - 1].t, dauerMin: Math.round(span / 60000), note: '', open: true });
+      log('Neuer Treffpunkt erkannt (' + Math.round(span / 60000) + ' Min).');
+    }
+    nCand.textContent = candidates.length;
+    renderCands();
+  } else if (candidates.length) {
+    candidates[candidates.length - 1].open = false; // verlassen, Dauer bleibt stehen
+  }
+}
+
+function renderCands() {
+  if (!candidates.length) { candsEl.innerHTML = '<p class="sub">Noch keiner erkannt.</p>'; return; }
+  candsEl.innerHTML = candidates.map((c, idx) => `
+    <div class="cand">
+      <div class="row" style="justify-content:space-between">
+        <span class="tag">${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}</span>
+        <span class="${c.open ? 'ok' : 'sub'}">${c.dauerMin} Min${c.open ? ' · läuft' : ''}</span>
+      </div>
+      <div class="row">
+        <input type="text" placeholder="Notiz, z. B. Café am Platz" data-i="${idx}" class="note" value="${esc(c.note)}">
+        <button class="ghost mail" data-i="${idx}">Vorschlag per E-Mail</button>
+      </div>
+    </div>`).join('');
+  candsEl.querySelectorAll('.note').forEach(el => el.oninput = e => candidates[e.target.dataset.i].note = e.target.value);
+  candsEl.querySelectorAll('.mail').forEach(el => el.onclick = e => sendMail(candidates[e.target.dataset.i]));
+}
+
+function sendMail(c) {
+  const body = [
+    'Zonen-Vorschlag (Trail-Test)',
+    'Koordinate: ' + c.lat.toFixed(5) + ', ' + c.lon.toFixed(5),
+    'Verweildauer: ' + c.dauerMin + ' Minuten',
+    'Notiz: ' + (c.note || '–'),
+    '',
+    'Der restliche Trail wird nicht mitgeschickt.'
+  ].join('\n');
+  location.href = 'mailto:?subject=' + encodeURIComponent('Zonen-Vorschlag') + '&body=' + encodeURIComponent(body);
+}
+
+function draw() {
+  const svg = $('#map');
+  if (points.length < 1) { svg.innerHTML = ''; return; }
+  const base = points[0];
+  const px = points.map(p => {
+    const dLat = (p.lat - base.lat) * 111320, dLon = (p.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180);
+    return { x: dLon, y: -dLat };
+  });
+  const xs = px.map(p => p.x), ys = px.map(p => p.y);
+  const minX = Math.min(...xs, -10), maxX = Math.max(...xs, 10), minY = Math.min(...ys, -10), maxY = Math.max(...ys, 10);
+  const w = maxX - minX, h = maxY - minY, pad = Math.max(w, h) * 0.15 + 5;
+  const vb = [minX - pad, minY - pad, w + pad * 2, h + pad * 2];
+  svg.setAttribute('viewBox', vb.join(' '));
+  const trailW = Number(wInp.value);
+  const pathD = 'M ' + px.map(p => p.x + ' ' + p.y).join(' L ');
+  let html = `<path d="${pathD}" fill="none" stroke="#ff8fab" stroke-opacity=".25" stroke-width="${trailW}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  html += `<path d="${pathD}" fill="none" stroke="#ff8fab" stroke-width="${Math.max(vb[2],vb[3])*0.01}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  for (const c of candidates) {
+    const dLat = (c.lat - base.lat) * 111320, dLon = (c.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180);
+    html += `<circle cx="${dLon}" cy="${-dLat}" r="${trailW/2}" fill="#6fd0ff" fill-opacity=".35" stroke="#6fd0ff" stroke-width="1"/>`;
+  }
+  const lastP = px[px.length - 1];
+  html += `<circle cx="${lastP.x}" cy="${lastP.y}" r="${Math.max(vb[2],vb[3])*0.015}" fill="#f4f5ff"/>`;
+  svg.innerHTML = html;
+}
+
+$('#go').onclick = () => {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId); watchId = null;
+    $('#go').textContent = 'Trail starten';
+    statusEl.textContent = 'Gestoppt. ' + points.length + ' Punkte gesammelt.';
+    log('Trail gestoppt.');
+    return;
+  }
+  if (!('geolocation' in navigator)) { statusEl.innerHTML = '<span class="warn">Kein GPS auf diesem Gerät/Browser verfügbar.</span>'; return; }
+  statusEl.textContent = 'Suche GPS-Signal …';
+  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
+  $('#go').textContent = 'Trail stoppen';
+  log('Trail gestartet.');
+};
+$('#reset').onclick = () => {
+  points = []; candidates = []; nPts.textContent = 0; nCand.textContent = 0; accEl.textContent = '–';
+  statusEl.textContent = 'Zurückgesetzt.'; logEl.innerHTML = ''; draw(); renderCands();
+};
+renderCands();
+</script>
+</body>
+</html>
