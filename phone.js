@@ -170,7 +170,8 @@ ${sec('Gegenseitig', mat, o => this.personRow(o, { sub: 'Chat offen', btn: `<but
   profilTabHtml() {
     const p = this.p;
     return `<h1>Profil</h1><div class="card row" style="margin-top:16px;padding:14px 16px;gap:14px">${avatar(p.av, 56)}<div class="col" style="flex:1"><span style="font-size:calc(18px*var(--fs,1));font-weight:700">${esc(p.name || 'Ohne Namen')}</span><span class="sub">${esc(p.interests.join(', '))}</span></div></div>
-<div class="col" style="gap:10px;margin-top:16px"><button class="btn ghost" data-act="go" data-s="profile">Profil bearbeiten</button><button class="btn ghost" data-act="go" data-s="settings">Einstellungen</button><button class="btn ghost" data-act="go" data-s="zones">Zonenkarte</button><button class="btn red" data-act="leave">Zone verlassen</button></div>`;
+<div class="col" style="gap:10px;margin-top:16px"><button class="btn ghost" data-act="go" data-s="profile">Profil bearbeiten</button><button class="btn ghost" data-act="go" data-s="settings">Einstellungen</button><button class="btn ghost" data-act="go" data-s="zones">Zonenkarte</button><button class="btn ghost" data-act="trail">Trail (Zonen erkunden)</button><button class="btn red" data-act="leave">Zone verlassen</button></div>
+<p class="small" style="margin:12px 4px">Trail nutzt GPS, nur auf diesem Gerät. Gespeichert werden immer nur die letzten 5 Minuten Weg, Älteres wird automatisch gelöscht. Es wird nichts automatisch verschickt – ein Treffpunkt-Vorschlag geht erst per E-Mail raus, wenn du ihn selbst abschickst, und auch dann nur dieser eine Ort, nie der ganze Weg.</p>`;
   }
 
   newGreets() { const p = this.p; if (!p.inZone) return 0; return boardOf(p.zone).filter(g => g.authorId !== p.id && !this.seenGreets.has(g.id)).length; }
@@ -469,6 +470,7 @@ ${sec('Ein Satz über dich', `<span class="sub">Bitte keine persönlichen Infos 
       case 'quick': { const i = this.body.querySelector('#msgIn'); if (i) { i.value = d.q; this.sendCur(); } return; }
       case 'retry': { const c = p.chats.get(this.chatWith), m = c && c.msgs[+d.i], t = this.other(this.chatWith); if (m && t) transmit(p, t, m); break; }
       case 'go': this.prev = this.screen; this.screen = d.s; this.built = null; break;
+      case 'trail': location.href = 'trail.html'; break;
       case 'prof': this.prev = 'settings'; this.screen = 'profile'; this.built = null; break;
       case 'back': if (this.screen === 'propose') { this.screen = 'zones'; this.built = null; break; } if (this.screen === 'zones') { this.screen = p.inZone ? 'main' : 'join'; if (p.inZone) this.tab = 'zone'; this.built = null; break; } this.screen = this.screen === 'profile' && this.prev === 'settings' ? 'settings' : (p.inZone ? (this.screen === 'settings' ? 'main' : (this.prev && this.prev !== 'profile' ? this.prev : (p.inZone ? 'main' : 'join'))) : 'join'); if (this.screen === 'main') this.tab = 'profil'; this.built = null; this.prev = null; break;
       case 'gpsyes': case 'gpsnow': p.gpsAsk = false; p.gpsLast = W.vt; p.gpsDue = W.vt + GPS_EVERY; W.L(`📍 ${p.name}: Standort ${a === 'gpsnow' ? 'neu bestimmt' : 'bestätigt, bleibt unverändert'}`); this.toast(a === 'gpsnow' ? '📍 Standort aktualisiert. GPS ist wieder aus.' : 'Okay, Standort bleibt. GPS ist wieder aus.'); this.render(); break;

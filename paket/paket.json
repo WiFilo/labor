@@ -1,1 +1,1 @@
-{"version": "0.0.21", "stand": "2026-12-25", "notiz": "Trail (Zonen erkunden) ins Paket aufgenommen: GPS alle 10s, nur die letzten 5 Minuten Weg im Speicher, Treffpunkt-Erkennung läuft unabhängig davon weiter. Erreichbar unter /web/trail.html."}
+{"version": "0.0.22", "stand": "2026-12-25", "notiz": "Trail jetzt direkt unter Profil erreichbar (eigener Button + Datenschutz-Hinweis: nur 5 Min Weg gespeichert, nichts wird automatisch verschickt)."}
