@@ -1,7 +1,7 @@
 {
- "version": "0.0.21",
+ "version": "0.0.22",
  "stand": "2026-12-25",
- "notiz": "Trail (Zonen erkunden) ins Paket aufgenommen: GPS alle 10s, nur die letzten 5 Minuten Weg im Speicher, Treffpunkt-Erkennung läuft unabhängig davon weiter. Erreichbar unter /web/trail.html.",
+ "notiz": "Trail jetzt direkt unter Profil erreichbar (eigener Button + Datenschutz-Hinweis: nur 5 Min Weg gespeichert, nichts wird automatisch verschickt).",
  "files": [
   {
    "p": "chat/index.html",
@@ -45,8 +45,8 @@
   },
   {
    "p": "labor/phone.js",
-   "sha": "9f84dcb4bd3ccdcb9df0004c9f8d31a540985fdbbbe724ddc28acc51976bdfaf",
-   "n": 75251
+   "sha": "c3e835c000d8dc630b13c203a6e41b78463af1ff135eef69e26fae5251f65d8c",
+   "n": 75739
   },
   {
    "p": "labor/spiel.js",
