@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WiFilo Trail-Test</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;700&display=swap" rel="stylesheet">
+<title>WiFilo Trail</title>
 <style>
 :root{--bg:#11143a;--card:#1b1f4d;--line:#34388a;--line3:#4a4fa8;--txt:#f4f5ff;--soft:#dfe2ff;--sub:#a8aedb;--pink:#ff8fab;--blue:#6fd0ff;--red:#ff8a8a;--grad:linear-gradient(135deg,#ff8fab,#6fd0ff)}
 *{box-sizing:border-box}
-body{margin:0;background:#080a22;color:var(--txt);font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.45}
+body{margin:0;background:#080a22;color:var(--txt);font-family:system-ui,sans-serif;line-height:1.45}
 main{max-width:720px;margin:0 auto;padding:24px 16px 60px}
 h1{font-size:26px;margin:0 0 6px}h2{font-size:16px;margin:24px 0 8px;color:var(--sub)}
 p{color:var(--soft);margin:6px 0}.sub{color:var(--sub);font-size:14px}
@@ -34,9 +33,9 @@ svg{width:100%;height:auto;display:block;background:#0c0f30;border-radius:14px}
 </head>
 <body>
 <main>
-<p><a href="./">← Labor</a></p>
-<h1>Trail-Test (Zonen erkunden)</h1>
-<p class="sub">Testseite für die Idee: Du läufst mit GPS durch die Stadt, der Weg bleibt <b>nur auf diesem Gerät</b>. Bleibst du lang genug an einem Fleck, wird daraus ein Zonen-Vorschlag, den du danach <b>per E-Mail</b> losschickst — nicht der ganze Trail, nur der Treffpunkt.</p>
+<p><a href="./">← Zurück</a></p>
+<h1>Trail (Zonen erkunden)</h1>
+<p class="sub">Du läufst mit GPS durch die Stadt, der Weg bleibt <b>nur auf diesem Gerät</b>. Der Standort wird alle 10 Sekunden geprüft, und vom zurückgelegten Weg wird nur das letzte 5-Minuten-Stück angezeigt – alles Ältere wird gelöscht. Bleibst du lang genug an einem Fleck, wird daraus ein Zonen-Vorschlag, den du danach <b>per E-Mail</b> losschickst — nicht der ganze Trail, nur der Treffpunkt.</p>
 
 <div class="card">
   <div class="row">
@@ -45,7 +44,7 @@ svg{width:100%;height:auto;display:block;background:#0c0f30;border-radius:14px}
   </div>
   <p id="status" class="sub" style="margin-top:10px">Noch nicht gestartet.</p>
   <div class="row" style="margin-top:10px">
-    <div class="k"><b id="nPts">0</b><small>Punkte</small></div>
+    <div class="k"><b id="nPts">0</b><small>Punkte (5 Min)</small></div>
     <div class="k"><b id="nCand">0</b><small>Treffpunkte</small></div>
     <div class="k"><b id="acc">–</b><small>Genauigkeit</small></div>
   </div>
@@ -62,9 +61,9 @@ svg{width:100%;height:auto;display:block;background:#0c0f30;border-radius:14px}
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Dein Trail (nur lokal)</h2>
+  <h2 style="margin-top:0">Dein Trail (nur die letzten 5 Minuten, nur lokal)</h2>
   <svg id="map" viewBox="0 0 300 300"></svg>
-  <p class="sub" style="margin-top:8px">Die rosa Linie ist dein Weg, das blasse Band die eingestellte Breite. Türkise Punkte sind erkannte Treffpunkte.</p>
+  <p class="sub" style="margin-top:8px">Die rosa Linie ist dein Weg der letzten 5 Minuten, das blasse Band die eingestellte Breite. Türkise Punkte sind erkannte Treffpunkte.</p>
 </div>
 
 <div class="card">
@@ -77,7 +76,7 @@ svg{width:100%;height:auto;display:block;background:#0c0f30;border-radius:14px}
   <div id="log"></div>
 </div>
 
-<p class="sub">Nichts wird automatisch gesendet. Erst wenn du bei einem Treffpunkt auf „Vorschlag per E-Mail“ tippst, öffnet sich ein E-Mail-Entwurf mit nur diesem einen Ort (Koordinate, Dauer, dein Notiz-Text) — wie beim Support (Q19). Der restliche Trail verlässt das Handy nie.</p>
+<p class="sub">Nichts wird automatisch gesendet. Erst wenn du bei einem Treffpunkt auf „Vorschlag per E-Mail“ tippst, öffnet sich ein E-Mail-Entwurf mit nur diesem einen Ort (Koordinate, Dauer, dein Notiz-Text) — wie beim Support (Q19). Der restliche Trail verlässt das Handy nie, und auch auf dem Handy selbst bleibt er nur 5 Minuten im Speicher.</p>
 </main>
 <script>
 const $ = s => document.querySelector(s);
@@ -85,57 +84,69 @@ const statusEl = $('#status'), logEl = $('#log'), candsEl = $('#cands');
 const nPts = $('#nPts'), nCand = $('#nCand'), accEl = $('#acc');
 const wInp = $('#w'), dInp = $('#d'), wOut = $('#wOut'), dOut = $('#dOut');
 
-let watchId = null, points = [], candidates = [], clusterStart = null;
+const TRAIL_MS = 5 * 60000;   // wie lange der sichtbare Weg zurückreicht
+const INTERVALL_MS = 10000;   // wie oft der Standort geprüft wird
+
+let timerId = null;
+let points = [];        // nur fürs Bild: letzte 5 Minuten, älteres wird gelöscht
+let candidates = [];     // erkannte Treffpunkte: klein, unabhängig vom Trail
+let cluster = null;      // aktueller Verweil-Ort: { lat, lon, n, arrivedAt, lastAt } – kein Punkte-Verlauf nötig
 
 function log(t) { const d = document.createElement('div'); d.textContent = new Date().toLocaleTimeString() + ' · ' + t; logEl.prepend(d); }
-function m2deg(m, lat) { return { dLat: m / 111320, dLon: m / (111320 * Math.cos(lat * Math.PI / 180)) }; }
 function dist(a, b) { // Meter, grob (Äquirechteck)
   const dLat = (a.lat - b.lat) * 111320, dLon = (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180);
   return Math.hypot(dLat, dLon);
 }
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 wInp.oninput = () => wOut.textContent = wInp.value + ' m';
 dInp.oninput = () => dOut.textContent = dInp.value + ' Min';
 
 function onPos(p) {
   const pt = { t: Date.now(), lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
-  points.push(pt);
   accEl.textContent = Math.round(pt.acc) + ' m';
+  points.push(pt);
+  pruneTrail();
+  updateCluster(pt);
   nPts.textContent = points.length;
-  checkCluster();
   draw();
 }
 function onErr(e) {
   statusEl.innerHTML = '<span class="warn">Kein GPS: ' + esc(e.message || e.code) + '</span>';
   log('Fehler: ' + (e.message || e.code));
 }
-function esc(t) { return String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
-// Verweil-Erkennung: Mittelpunkt der letzten Punkte, solange alle im Radius (halbe Trail-Breite) liegen
-function checkCluster() {
+// Vom sichtbaren Weg nur die letzten 5 Minuten behalten – der Rest des bereits zurückgelegten Wegs wird gelöscht.
+function pruneTrail() {
+  const cutoff = Date.now() - TRAIL_MS;
+  while (points.length && points[0].t < cutoff) points.shift();
+}
+
+// Verweil-Erkennung ohne vollständigen Punkte-Verlauf: nur ein laufender Mittelpunkt + Ankunfts-/Letzte-Zeit.
+// Bleibt der Standort im Radius (halbe Trail-Breite), wächst der Cluster weiter – auch über die 5-Minuten-
+// Trail-Anzeige hinaus, ohne dass dafür alte Punkte aufgehoben werden müssen.
+function updateCluster(pt) {
   const radius = Number(wInp.value) / 2, minMs = Number(dInp.value) * 60000;
-  const now = points[points.length - 1];
-  // Finde längste Folge am Ende, die im Radius um "now" liegt
-  let i = points.length - 1;
-  while (i > 0 && dist(points[i - 1], now) <= radius) i--;
-  const cluster = points.slice(i);
-  const span = cluster[cluster.length - 1].t - cluster[0].t;
-  if (span >= minMs) {
-    const lat = cluster.reduce((s, p) => s + p.lat, 0) / cluster.length;
-    const lon = cluster.reduce((s, p) => s + p.lon, 0) / cluster.length;
-    const last = candidates[candidates.length - 1];
-    if (last && last.open && dist(last, { lat, lon }) <= radius) {
-      // gleicher Treffpunkt, nur aktualisieren
-      last.lat = lat; last.lon = lon; last.bis = cluster[cluster.length - 1].t; last.dauerMin = Math.round(span / 60000);
-    } else {
-      candidates.push({ lat, lon, von: cluster[0].t, bis: cluster[cluster.length - 1].t, dauerMin: Math.round(span / 60000), note: '', open: true });
-      log('Neuer Treffpunkt erkannt (' + Math.round(span / 60000) + ' Min).');
-    }
-    nCand.textContent = candidates.length;
-    renderCands();
-  } else if (candidates.length) {
-    candidates[candidates.length - 1].open = false; // verlassen, Dauer bleibt stehen
+  if (!cluster || dist(pt, cluster) > radius) {
+    if (candidates.length) candidates[candidates.length - 1].open = false; // alten Treffpunkt verlassen, falls offen
+    cluster = { lat: pt.lat, lon: pt.lon, n: 1, arrivedAt: pt.t, lastAt: pt.t };
+    return;
   }
+  cluster.lat = (cluster.lat * cluster.n + pt.lat) / (cluster.n + 1);
+  cluster.lon = (cluster.lon * cluster.n + pt.lon) / (cluster.n + 1);
+  cluster.n++; cluster.lastAt = pt.t;
+
+  const span = cluster.lastAt - cluster.arrivedAt;
+  if (span < minMs) return;
+  const last = candidates[candidates.length - 1];
+  if (last && last.open) {
+    last.lat = cluster.lat; last.lon = cluster.lon; last.bis = cluster.lastAt; last.dauerMin = Math.round(span / 60000);
+  } else {
+    candidates.push({ lat: cluster.lat, lon: cluster.lon, von: cluster.arrivedAt, bis: cluster.lastAt, dauerMin: Math.round(span / 60000), note: '', open: true });
+    log('Neuer Treffpunkt erkannt (' + Math.round(span / 60000) + ' Min).');
+  }
+  nCand.textContent = candidates.length;
+  renderCands();
 }
 
 function renderCands() {
@@ -157,7 +168,7 @@ function renderCands() {
 
 function sendMail(c) {
   const body = [
-    'Zonen-Vorschlag (Trail-Test)',
+    'Zonen-Vorschlag (Trail)',
     'Koordinate: ' + c.lat.toFixed(5) + ', ' + c.lon.toFixed(5),
     'Verweildauer: ' + c.dauerMin + ' Minuten',
     'Notiz: ' + (c.note || '–'),
@@ -194,21 +205,25 @@ function draw() {
 }
 
 $('#go').onclick = () => {
-  if (watchId !== null) {
-    navigator.geolocation.clearWatch(watchId); watchId = null;
+  if (timerId !== null) {
+    clearInterval(timerId); timerId = null;
     $('#go').textContent = 'Trail starten';
-    statusEl.textContent = 'Gestoppt. ' + points.length + ' Punkte gesammelt.';
+    statusEl.textContent = 'Gestoppt.';
     log('Trail gestoppt.');
     return;
   }
   if (!('geolocation' in navigator)) { statusEl.innerHTML = '<span class="warn">Kein GPS auf diesem Gerät/Browser verfügbar.</span>'; return; }
   statusEl.textContent = 'Suche GPS-Signal …';
-  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
+  const opts = { enableHighAccuracy: true, maximumAge: 8000, timeout: 9000 };
+  const tick = () => navigator.geolocation.getCurrentPosition(onPos, onErr, opts);
+  tick();
+  timerId = setInterval(tick, INTERVALL_MS);
   $('#go').textContent = 'Trail stoppen';
-  log('Trail gestartet.');
+  log('Trail gestartet (alle 10s).');
 };
 $('#reset').onclick = () => {
-  points = []; candidates = []; nPts.textContent = 0; nCand.textContent = 0; accEl.textContent = '–';
+  points = []; candidates = []; cluster = null;
+  nPts.textContent = 0; nCand.textContent = 0; accEl.textContent = '–';
   statusEl.textContent = 'Zurückgesetzt.'; logEl.innerHTML = ''; draw(); renderCands();
 };
 renderCands();
