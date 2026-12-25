@@ -1,1 +1,1 @@
-{"version": "0.0.20", "stand": "2026-12-19", "notiz": "laborBack() für die Hülle: Android-Zurück-Taste macht jetzt einen Schritt in der App zurück statt die App sofort zu verlassen (Chat, Einstellungen, Profil, Zonen-Vorschlag, Support, geöffnete Radar-Karte, Tabs)."}
+{"version": "0.0.21", "stand": "2026-12-25", "notiz": "Trail (Zonen erkunden) ins Paket aufgenommen: GPS alle 10s, nur die letzten 5 Minuten Weg im Speicher, Treffpunkt-Erkennung läuft unabhängig davon weiter. Erreichbar unter /web/trail.html."}
